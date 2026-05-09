@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bridge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:         oklch(9%  0.010 48);
+  --panel:      oklch(13% 0.012 48);
+  --surface:    oklch(17% 0.014 48);
+  --surface-hi: oklch(21% 0.016 48);
+  --border:     oklch(25% 0.018 48);
+  --border-hi:  oklch(32% 0.022 48);
+  --accent:     oklch(73% 0.168 52);
+  --accent-bg:  oklch(73% 0.168 52 / 0.08);
+  --accent-bdr: oklch(73% 0.168 52 / 0.32);
+  --text:       oklch(87% 0.022 52);
+  --text-dim:   oklch(58% 0.016 52);
+  --text-ghost: oklch(38% 0.012 52);
+  --green:      oklch(69% 0.145 155);
+  --red:        oklch(62% 0.200 25);
+  --ui:   'Space Grotesk', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+}
+
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--ui); font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow: hidden; }
+
+/* ── Layout ─────────────────────────────────────────────── */
+.app { display: grid; grid-template-rows: 46px 1fr 34px; height: 100vh; }
+
+/* ── Header ─────────────────────────────────────────────── */
+.header { display: flex; align-items: center; padding: 0 20px; gap: 12px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.logo { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.logo-mark { width: 22px; height: 22px; border: 1.5px solid var(--accent); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--accent); letter-spacing: -0.5px; }
+.logo-name  { font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
+.header-gap { flex: 1; }
+
+/* Storage */
+.storage-wrap { display: flex; align-items: center; gap: 7px; }
+.storage-bar  { width: 68px; height: 3px; background: var(--surface-hi); overflow: hidden; }
+.storage-fill { height: 100%; background: var(--accent); transition: width 0.6s ease; }
+.storage-text { font-family: var(--mono); font-size: 11px; color: var(--text-ghost); }
+
+/* Device selector */
+.device-select-wrap { position: relative; }
+.device-btn {
+  display: flex; align-items: center; gap: 7px; padding: 5px 12px;
+  border: 1px solid var(--border); background: transparent; color: var(--text-dim);
+  cursor: pointer; font-family: var(--ui); font-size: 12px; transition: all 0.12s;
+}
+.device-btn:hover { background: var(--surface); border-color: var(--border-hi); color: var(--text); }
+.device-btn.on { border-color: oklch(69% 0.145 155 / 0.35); color: var(--text); }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-ghost); flex-shrink: 0; }
+.device-btn.on .dot { background: var(--green); box-shadow: 0 0 6px oklch(69% 0.145 155 / 0.55); }
+.device-btn .caret { font-size: 9px; color: var(--text-ghost); margin-left: 2px; }
+.android-tag { font-family: var(--mono); font-size: 10px; color: var(--text-ghost); }
+
+/* Device dropdown */
+.device-dropdown {
+  position: absolute; top: calc(100% + 4px); right: 0; min-width: 260px;
+  background: var(--surface); border: 1px solid var(--border); z-index: 100;
+  display: none; flex-direction: column;
+}
+.device-dropdown.open { display: flex; }
+.dd-head { padding: 8px 14px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-ghost); border-bottom: 1px solid var(--border); }
+.dd-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  cursor: pointer; border-bottom: 1px solid var(--border); transition: background 0.1s;
+}
+.dd-item:last-child { border-bottom: none; }
+.dd-item:hover { background: var(--surface-hi); }
+.dd-item.selected { background: var(--accent-bg); }
+.dd-item .dname { font-weight: 500; font-size: 13px; }
+.dd-item .dserial { font-family: var(--mono); font-size: 10px; color: var(--text-ghost); }
+.dd-item .dver { font-family: var(--mono); font-size: 10px; color: var(--text-ghost); }
+.dd-none { padding: 14px; font-size: 12px; color: var(--text-ghost); text-align: center; }
+
+/* ── Panels ─────────────────────────────────────────────── */
+.panels { display: grid; grid-template-columns: 1fr 5px 1fr; overflow: hidden; }
+.divider {
+  background: var(--border); cursor: col-resize; position: relative;
+  transition: background 0.15s;
+}
+.divider:hover, .divider.dragging { background: var(--accent-bdr); }
+.divider::after {
+  content: ''; position: absolute; inset: 0 -4px;
+}
+.panel { display: flex; flex-direction: column; overflow: hidden; }
+
+.panel-bar { display: flex; align-items: center; padding: 0 14px; height: 36px; gap: 8px; border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
+.panel-tag { font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-ghost); flex-shrink: 0; }
+.breadcrumb { display: flex; align-items: center; gap: 0; flex: 1; overflow: hidden; min-width: 0; }
+.bc { font-family: var(--mono); font-size: 11px; color: var(--text-dim); cursor: pointer; padding: 2px 3px; white-space: nowrap; }
+.bc:hover { color: var(--accent); }
+.bc.last { color: var(--text); }
+.bc-sep { font-family: var(--mono); font-size: 11px; color: var(--text-ghost); }
+.acts { display: flex; gap: 3px; flex-shrink: 0; }
+.btn-i { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: transparent; color: var(--text-dim); cursor: pointer; font-size: 13px; font-family: var(--ui); transition: all 0.12s; }
+.btn-i:hover { background: var(--surface); color: var(--text); border-color: var(--border-hi); }
+.btn-i.accent:hover { border-color: var(--accent-bdr); color: var(--accent); }
+
+/* Shortcuts */
+.shortcuts { display: flex; align-items: center; gap: 2px; padding: 0 14px; height: 30px; border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }
+.shortcuts::-webkit-scrollbar { display: none; }
+.sc { padding: 2px 8px; font-size: 11px; color: var(--text-ghost); cursor: pointer; border: 1px solid transparent; white-space: nowrap; transition: all 0.12s; }
+.sc:hover { color: var(--text-dim); border-color: var(--border); }
+.sc.active { color: var(--accent); border-color: var(--accent-bdr); background: var(--accent-bg); }
+
+/* ── File list ───────────────────────────────────────────── */
+.panel-body { position: relative; flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+.file-list  { flex: 1; overflow-y: auto; padding: 3px 0; }
+.file-list::-webkit-scrollbar { width: 3px; }
+.file-list::-webkit-scrollbar-thumb { background: var(--border); }
+.file-list::-webkit-scrollbar-track { background: transparent; }
+
+.frow { display: grid; grid-template-columns: 18px 1fr 58px 84px 54px; align-items: center; gap: 8px; padding: 0 14px; height: 30px; cursor: pointer; border-top: 1px solid transparent; border-bottom: 1px solid transparent; user-select: none; position: relative; }
+.frow:hover { background: var(--surface); }
+.frow.dir .fname { font-weight: 500; }
+.ficon { font-size: 10px; color: var(--text-ghost); font-family: var(--mono); text-align: center; }
+.frow.dir .ficon { color: var(--accent); font-size: 11px; }
+.fname  { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsize  { font-family: var(--mono); font-size: 10px; color: var(--text-ghost); text-align: right; }
+.fdate  { font-family: var(--mono); font-size: 10px; color: var(--text-ghost); text-align: right; }
+.factions { display: flex; gap: 3px; justify-content: flex-end; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.frow:hover .factions { opacity: 1; pointer-events: all; }
+.fact { width: 22px; height: 22px; border: 1px solid var(--border); background: var(--surface-hi); display: flex; align-items: center; justify-content: center; font-size: 11px; cursor: pointer; color: var(--text-dim); transition: all 0.1s; }
+.fact:hover { border-color: var(--border-hi); color: var(--text); }
+.fact.del:hover  { border-color: oklch(62% 0.2 25 / 0.5); color: var(--red);    background: oklch(62% 0.2 25 / 0.08); }
+.fact.pull:hover { border-color: var(--accent-bdr);         color: var(--accent); }
+
+/* Drop overlay */
+.drop-overlay { position: absolute; inset: 0; background: var(--accent-bg); border: 2px dashed var(--accent); display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; z-index: 10; font-size: 14px; font-weight: 500; color: var(--accent); gap: 8px; letter-spacing: -0.01em; }
+.drop-overlay.on { opacity: 1; }
+
+/* Empty / loading */
+.state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text-ghost); padding: 32px; text-align: center; }
+.state-icon  { font-size: 28px; opacity: 0.35; }
+.state-title { font-size: 13px; font-weight: 500; color: var(--text-dim); }
+.state-sub   { font-size: 11px; line-height: 1.6; max-width: 200px; }
+.spin-wrap { display: flex; align-items: center; gap: 8px; padding: 32px; justify-content: center; color: var(--text-ghost); font-size: 12px; }
+.spinner { width: 14px; height: 14px; border: 1.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Status bar ──────────────────────────────────────────── */
+.statusbar { display: flex; align-items: center; padding: 0 16px; gap: 14px; border-top: 1px solid var(--border); background: var(--panel); font-family: var(--mono); font-size: 11px; color: var(--text-ghost); }
+.status-gap { flex: 1; }
+#statusMsg  { color: var(--text-dim); }
+
+/* ── Toasts ──────────────────────────────────────────────── */
+.toasts { position: fixed; bottom: 44px; right: 18px; display: flex; flex-direction: column; gap: 6px; z-index: 200; }
+.toast  { display: flex; align-items: center; gap: 9px; padding: 9px 14px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; min-width: 240px; max-width: 340px; animation: tIn 0.18s ease; }
+@keyframes tIn { from { transform: translateX(16px); opacity: 0; } }
+.toast.ok  { border-color: oklch(69% 0.145 155 / 0.4); }
+.toast.err { border-color: oklch(62% 0.2 25 / 0.4); }
+.toast.prg { border-color: var(--accent-bdr); }
+.tdot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.toast.ok  .tdot { background: var(--green); }
+.toast.err .tdot { background: var(--red); }
+.toast.prg .tdot { background: var(--accent); animation: blink 1s ease infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.25} }
+
+/* ── Modals ──────────────────────────────────────────────── */
+.backdrop { position: fixed; inset: 0; background: oklch(5% 0.01 48 / 0.65); display: flex; align-items: center; justify-content: center; z-index: 300; backdrop-filter: blur(6px); }
+.modal { background: var(--surface); border: 1px solid var(--border); padding: 22px; width: 300px; display: flex; flex-direction: column; gap: 14px; }
+.modal-title { font-size: 14px; font-weight: 600; }
+.modal-sub   { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+.input { width: 100%; padding: 7px 11px; background: var(--panel); border: 1px solid var(--border); color: var(--text); font-family: var(--ui); font-size: 13px; outline: none; transition: border-color 0.12s; }
+.input:focus { border-color: var(--accent); }
+.modal-row { display: flex; gap: 8px; justify-content: flex-end; }
+.btn { padding: 6px 16px; font-size: 13px; font-weight: 500; font-family: var(--ui); cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); transition: all 0.12s; }
+.btn:hover { background: var(--surface-hi); }
+.btn.primary { background: var(--accent); color: oklch(9% 0.01 48); border-color: var(--accent); }
+.btn.primary:hover { opacity: 0.88; }
+.btn.danger  { background: oklch(62% 0.2 25 / 0.12); border-color: oklch(62% 0.2 25 / 0.45); color: var(--red); }
+.btn.danger:hover { background: oklch(62% 0.2 25 / 0.2); }
+
+/* ── Preview drawer ──────────────────────────────────────────── */
+.preview-drawer {
+  position: fixed; top: 46px; right: 0; bottom: 34px;
+  width: 480px; background: var(--panel); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; z-index: 50;
+  transform: translateX(100%); transition: transform 0.22s cubic-bezier(0.4,0,0.2,1);
+}
+.preview-drawer.open { transform: translateX(0); }
+
+.preview-bar {
+  display: flex; align-items: center; padding: 0 14px; height: 40px; gap: 10px;
+  border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.preview-name { font-size: 13px; font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-close { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: transparent; color: var(--text-dim); cursor: pointer; font-size: 14px; transition: all 0.12s; flex-shrink: 0; }
+.preview-close:hover { background: var(--surface); color: var(--text); }
+
+.preview-meta { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 16px; flex-shrink: 0; }
+.preview-meta span { font-family: var(--mono); font-size: 11px; color: var(--text-ghost); }
+
+.preview-body { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; background: var(--bg); position: relative; }
+.preview-body::-webkit-scrollbar { width: 3px; }
+.preview-body::-webkit-scrollbar-thumb { background: var(--border); }
+
+.preview-body img  { max-width: 100%; max-height: 100%; object-fit: contain; }
+.preview-body video, .preview-body audio { max-width: 100%; outline: none; }
+.preview-body audio { width: 100%; padding: 20px; }
+.preview-body pre  { width: 100%; height: 100%; padding: 16px; font-family: var(--mono); font-size: 12px; color: var(--text-dim); line-height: 1.6; white-space: pre-wrap; word-break: break-all; overflow: auto; align-self: flex-start; }
+.preview-body embed, .preview-body iframe { width: 100%; height: 100%; border: none; }
+.preview-body .prev-loading { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--text-ghost); font-size: 12px; }
+.preview-body .prev-unsupported { text-align: center; color: var(--text-ghost); font-size: 13px; padding: 32px; line-height: 1.7; }
+.prev-spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+.preview-footer { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); flex-shrink: 0; }
+.preview-footer .btn { flex: 1; text-align: center; }
+
+/* Eye icon on file rows */
+.fact.eye:hover { border-color: oklch(75% 0.12 250 / 0.5); color: oklch(75% 0.12 250); }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="logo">
+      <div class="logo-mark">Br</div>
+      <span class="logo-name">Bridge</span>
+    </div>
+    <div class="header-gap"></div>
+    <div class="storage-wrap" id="storageWrap" style="display:none">
+      <div class="storage-bar"><div class="storage-fill" id="storageFill" style="width:0%"></div></div>
+      <span class="storage-text" id="storageText"></span>
+    </div>
+    <!-- Device selector -->
+    <div class="device-select-wrap" id="deviceWrap">
+      <button class="device-btn" id="deviceBtn" onclick="toggleDeviceDropdown()">
+        <span class="dot" id="deviceDot"></span>
+        <span id="deviceLabel">Searching…</span>
+        <span class="android-tag" id="deviceVer"></span>
+        <span class="caret">▾</span>
+      </button>
+      <div class="device-dropdown" id="deviceDropdown">
+        <div class="dd-head">Connected devices</div>
+        <div id="deviceList"><div class="dd-none">No devices</div></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Panels -->
+  <div class="panels">
+
+    <!-- Mac panel -->
+    <div class="panel">
+      <div class="panel-bar">
+        <span class="panel-tag">Mac</span>
+        <div class="breadcrumb" id="macBC"></div>
+        <div class="acts">
+          <button class="btn-i" title="Home" onclick="macNav(macHome)">⌂</button>
+          <button class="btn-i" title="Up"   onclick="macUp()">↑</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="file-list" id="macList"></div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Phone panel -->
+    <div class="panel">
+      <div class="panel-bar">
+        <span class="panel-tag">Android</span>
+        <div class="breadcrumb" id="phoneBC"></div>
+        <div class="acts">
+          <button class="btn-i accent" title="New folder" onclick="openFolderModal()">+</button>
+          <button class="btn-i" title="Root"    onclick="phoneNav('/sdcard')">⌂</button>
+          <button class="btn-i" title="Up"      onclick="phoneUp()">↑</button>
+          <button class="btn-i" title="Refresh" onclick="refreshPhone()">↺</button>
+        </div>
+      </div>
+      <div class="shortcuts">
+        <span class="sc" data-path="/sdcard"           onclick="phoneNav('/sdcard')">/ root</span>
+        <span class="sc" data-path="/sdcard/DCIM"      onclick="phoneNav('/sdcard/DCIM')">DCIM</span>
+        <span class="sc" data-path="/sdcard/Download"  onclick="phoneNav('/sdcard/Download')">Downloads</span>
+        <span class="sc" data-path="/sdcard/Pictures"  onclick="phoneNav('/sdcard/Pictures')">Pictures</span>
+        <span class="sc" data-path="/sdcard/Movies"    onclick="phoneNav('/sdcard/Movies')">Movies</span>
+        <span class="sc" data-path="/sdcard/Music"     onclick="phoneNav('/sdcard/Music')">Music</span>
+        <span class="sc" data-path="/sdcard/Documents" onclick="phoneNav('/sdcard/Documents')">Documents</span>
+      </div>
+      <div class="panel-body" id="phoneBody"
+           ondragover="phoneDragOver(event)"
+           ondragleave="phoneDragLeave(event)"
+           ondrop="phoneDrop(event)">
+        <div class="drop-overlay" id="dropOverlay">↓ Drop to push here</div>
+        <div class="file-list" id="phoneList"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span id="statusMsg">Ready</span>
+    <div class="status-gap"></div>
+    <span id="statusRight"></span>
+  </div>
+
+</div>
+
+<!-- Preview drawer -->
+<div class="preview-drawer" id="previewDrawer">
+  <div class="preview-bar">
+    <span class="preview-name" id="prevName"></span>
+    <button class="preview-close" onclick="closePreview()">✕</button>
+  </div>
+  <div class="preview-meta" id="prevMeta"></div>
+  <div class="preview-body" id="prevBody"></div>
+  <div class="preview-footer">
+    <button class="btn" onclick="closePreview()">Close</button>
+    <button class="btn primary" id="prevPullBtn" onclick="prevPull()">↓ Pull to Mac</button>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div class="toasts" id="toasts"></div>
+
+<!-- New folder modal -->
+<div class="backdrop" id="folderModal" style="display:none" onclick="if(event.target===this)closeFolderModal()">
+  <div class="modal">
+    <div class="modal-title">New Folder</div>
+    <input class="input" id="folderInput" placeholder="folder-name"
+           onkeydown="if(event.key==='Enter')doMkdir();if(event.key==='Escape')closeFolderModal()">
+    <div class="modal-row">
+      <button class="btn" onclick="closeFolderModal()">Cancel</button>
+      <button class="btn primary" onclick="doMkdir()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div class="backdrop" id="deleteModal" style="display:none" onclick="if(event.target===this)closeDeleteModal()">
+  <div class="modal">
+    <div class="modal-title">Delete file?</div>
+    <div class="modal-sub" id="deleteMsg"></div>
+    <div class="modal-row">
+      <button class="btn" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn danger" onclick="doDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rename modal -->
+<div class="backdrop" id="renameModal" style="display:none" onclick="if(event.target===this)closeRenameModal()">
+  <div class="modal">
+    <div class="modal-title">Rename</div>
+    <input class="input" id="renameInput" placeholder="new name"
+           onkeydown="if(event.key==='Enter')doRename();if(event.key==='Escape')closeRenameModal()">
+    <div class="modal-row">
+      <button class="btn" onclick="closeRenameModal()">Cancel</button>
+      <button class="btn primary" onclick="doRename()">Rename</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let phonePath    = '/sdcard';
+let macPath      = '';
+let macHome      = '';
+let activeSerial = null;   // selected device serial
+let allDevices   = [];
+let pendingDelete = null;
+let pendingRename = null;
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function fmt(b) {
+  if (!b) return '';
+  if (b < 1024)       return b + ' B';
+  if (b < 1048576)    return (b/1024).toFixed(1) + ' K';
+  if (b < 1073741824) return (b/1048576).toFixed(1) + ' M';
+  return (b/1073741824).toFixed(2) + ' G';
+}
+function ext(n) { const e = n.split('.').pop().toLowerCase(); return e === n ? '' : e; }
+function fileIcon(name, isDir) {
+  if (isDir) return '▸';
+  const m = {
+    jpg:'img',jpeg:'img',png:'img',gif:'img',webp:'img',heic:'img',heif:'img',bmp:'img',svg:'img',
+    mp4:'vid',mov:'vid',mkv:'vid',avi:'vid',wmv:'vid',m4v:'vid',
+    mp3:'aud',flac:'aud',aac:'aud',m4a:'aud',wav:'aud',ogg:'aud',
+    pdf:'pdf',doc:'doc',docx:'doc',txt:'txt',md:'txt',csv:'csv',xls:'xls',xlsx:'xls',
+    zip:'zip',rar:'zip',gz:'zip',tar:'zip','7z':'zip',
+    apk:'apk',xapk:'apk',
+  };
+  return m[ext(name)] || '···';
+}
+let tn = 0;
+function toast(msg, type='prg', ms=4000) {
+  const id = ++tn;
+  const d  = document.createElement('div');
+  d.className = `toast ${type}`; d.dataset.id = id;
+  d.innerHTML = `<span class="tdot"></span><span>${msg}</span>`;
+  document.getElementById('toasts').appendChild(d);
+  if (ms) setTimeout(() => d.remove(), ms);
+  return id;
+}
+function rmToast(id) { document.querySelector(`.toast[data-id="${id}"]`)?.remove(); }
+function status(msg) { document.getElementById('statusMsg').textContent = msg; }
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escJson(o) { return JSON.stringify(o).replace(/"/g,'&quot;'); }
+function ev(e) { e.stopPropagation(); }
+
+// ── Device management ──────────────────────────────────────────────────────
+async function loadDevices() {
+  const devs = await fetch('/api/devices').then(r=>r.json()).catch(()=>[]);
+  allDevices = devs;
+
+  const btn  = document.getElementById('deviceBtn');
+  const dot  = document.getElementById('deviceDot');
+  const lbl  = document.getElementById('deviceLabel');
+  const ver  = document.getElementById('deviceVer');
+
+  // Auto-select first device or keep current if still present
+  if (devs.length > 0) {
+    if (!activeSerial || !devs.find(d => d.serial === activeSerial)) {
+      activeSerial = devs[0].serial;
+    }
+    const sel = devs.find(d => d.serial === activeSerial);
+    btn.className = 'device-btn on';
+    dot.style.cssText = '';
+    lbl.textContent = sel ? `${sel.brand} ${sel.model}`.trim() : devs[0].model;
+    ver.textContent = sel ? `Android ${sel.android}` : '';
+    document.getElementById('storageWrap').style.display = 'flex';
+    loadStorage();
+  } else {
+    activeSerial = null;
+    btn.className = 'device-btn';
+    lbl.textContent = 'No device';
+    ver.textContent = '';
+    document.getElementById('storageWrap').style.display = 'none';
+  }
+
+  renderDeviceDropdown();
+}
+
+function renderDeviceDropdown() {
+  const list = document.getElementById('deviceList');
+  if (!allDevices.length) {
+    list.innerHTML = '<div class="dd-none">No ADB devices connected</div>';
+    return;
+  }
+  list.innerHTML = allDevices.map(d => `
+    <div class="dd-item ${d.serial === activeSerial ? 'selected' : ''}" onclick="selectDevice('${d.serial}')">
+      <div class="dot" style="background:var(--green);box-shadow:0 0 6px oklch(69% 0.145 155 / 0.5)"></div>
+      <div>
+        <div class="dname">${esc(d.brand)} ${esc(d.model)}</div>
+        <div style="display:flex;gap:10px;margin-top:2px">
+          <span class="dver">Android ${esc(d.android)}</span>
+          <span class="dserial">${esc(d.serial)}</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectDevice(serial) {
+  activeSerial = serial;
+  closeDeviceDropdown();
+  loadDevices();
+  phoneNav('/sdcard');
+}
+
+function toggleDeviceDropdown() {
+  document.getElementById('deviceDropdown').classList.toggle('open');
+}
+function closeDeviceDropdown() {
+  document.getElementById('deviceDropdown').classList.remove('open');
+}
+
+document.addEventListener('click', e => {
+  if (!document.getElementById('deviceWrap').contains(e.target)) closeDeviceDropdown();
+});
+
+async function loadStorage() {
+  if (!activeSerial) return;
+  const r = await fetch(`/api/phone/storage?serial=${encodeURIComponent(activeSerial)}`).then(r=>r.json()).catch(()=>null);
+  if (!r || !r.total) return;
+  const pct = ((r.used / r.total) * 100).toFixed(1);
+  document.getElementById('storageFill').style.width = pct + '%';
+  document.getElementById('storageText').textContent = fmt(r.used) + ' / ' + fmt(r.total);
+}
+
+// ── Phone browser ──────────────────────────────────────────────────────────
+async function phoneNav(path) {
+  phonePath = path;
+  renderPhoneBC();
+  updateShortcuts();
+  const list = document.getElementById('phoneList');
+
+  if (!activeSerial) {
+    list.innerHTML = `<div class="state"><div class="state-icon">📵</div><div class="state-title">No device</div><div class="state-sub">Connect an Android device via USB or Wi-Fi ADB</div></div>`;
+    return;
+  }
+
+  list.innerHTML = `<div class="spin-wrap"><div class="spinner"></div>Loading…</div>`;
+  const items = await fetch(`/api/phone/ls?path=${encodeURIComponent(path)}&serial=${encodeURIComponent(activeSerial)}`).then(r=>r.json()).catch(()=>[]);
+  renderPhoneList(items);
+}
+
+function renderPhoneList(items) {
+  const list = document.getElementById('phoneList');
+  if (!Array.isArray(items) || !items.length) {
+    list.innerHTML = `<div class="state"><div class="state-icon">∅</div><div class="state-title">Empty folder</div><div class="state-sub">Drop files here to push them to the device</div></div>`;
+    return;
+  }
+  list.innerHTML = items.map(f => {
+    const fj = escJson(f);
+    return `<div class="frow${f.is_dir?' dir':''}" onclick="phoneClick(${fj})" title="${esc(f.path)}">
+      <div class="ficon">${fileIcon(f.name, f.is_dir)}</div>
+      <div class="fname">${esc(f.name)}</div>
+      <div class="fsize">${f.is_dir ? '' : fmt(f.size)}</div>
+      <div class="fdate">${esc(f.date||'')}</div>
+      <div class="factions">
+        ${!f.is_dir ? `<div class="fact pull" title="Download to Mac" onclick="ev(event);pullFile(${fj})">↓</div>` : ''}
+        <div class="fact" title="Rename" onclick="ev(event);openRenameModal(${fj})">✎</div>
+        <div class="fact del" title="Delete" onclick="ev(event);openDeleteModal(${fj})">✕</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function phoneClick(f) {
+  if (f.is_dir) { phoneNav(f.path); return; }
+  openPreview(f);
+}
+function phoneUp() {
+  const parts = phonePath.split('/').filter(Boolean);
+  if (parts.length <= 1) return;
+  parts.pop();
+  phoneNav('/' + parts.join('/'));
+}
+function refreshPhone() { phoneNav(phonePath); }
+
+function renderPhoneBC() {
+  const parts = phonePath.split('/').filter(Boolean);
+  let html = `<span class="bc" onclick="phoneNav('/')">/</span>`;
+  let cur  = '';
+  parts.forEach((p, i) => {
+    cur += '/' + p;
+    const path = cur;
+    html += `<span class="bc-sep">/</span><span class="bc ${i===parts.length-1?'last':''}" onclick="phoneNav('${path}')">${esc(p)}</span>`;
+  });
+  document.getElementById('phoneBC').innerHTML = html;
+}
+
+function updateShortcuts() {
+  document.querySelectorAll('.shortcuts .sc').forEach(el => {
+    el.classList.toggle('active', el.dataset.path === phonePath);
+  });
+}
+
+// ── Mac browser ────────────────────────────────────────────────────────────
+async function macNav(path) {
+  const list = document.getElementById('macList');
+  list.innerHTML = `<div class="spin-wrap"><div class="spinner"></div>Loading…</div>`;
+  const r = await fetch(`/api/mac/ls?path=${encodeURIComponent(path)}`).then(r=>r.json()).catch(()=>({error:'err'}));
+  if (r.error) { list.innerHTML = `<div class="state"><div class="state-title">Cannot access</div></div>`; return; }
+  macPath = r.path;
+  renderMacBC();
+  renderMacList(r.items||[]);
+}
+
+function renderMacList(items) {
+  const list = document.getElementById('macList');
+  if (!items.length) {
+    list.innerHTML = `<div class="state"><div class="state-icon">∅</div><div class="state-title">Empty</div></div>`;
+    return;
+  }
+  list.innerHTML = items.map(f => {
+    const fj = escJson(f);
+    return `<div class="frow${f.is_dir?' dir':''}"
+      draggable="${!f.is_dir}"
+      ondragstart="macDragStart(event,${fj})"
+      onclick="${f.is_dir ? `macNav('${f.path.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')`  : ''}"
+      title="${esc(f.path)}">
+      <div class="ficon">${fileIcon(f.name, f.is_dir)}</div>
+      <div class="fname">${esc(f.name)}</div>
+      <div class="fsize">${f.is_dir ? '' : fmt(f.size)}</div>
+      <div class="fdate"></div>
+      <div class="factions">
+        ${!f.is_dir ? `<div class="fact pull" title="Push to phone" onclick="ev(event);pushLocalFile('${f.path.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">→</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function macUp() {
+  const parts = macPath.split('/').filter(Boolean);
+  if (parts.length <= 1) return;
+  parts.pop();
+  macNav('/' + parts.join('/'));
+}
+
+function renderMacBC() {
+  const parts = macPath.split('/').filter(Boolean);
+  const show  = parts.slice(-3);
+  const start = parts.length - show.length;
+  let html = start > 0 ? `<span class="bc" style="color:var(--text-ghost)">…</span><span class="bc-sep">/</span>` : '';
+  show.forEach((p, i) => {
+    const path = '/' + parts.slice(0, start + i + 1).join('/');
+    if (i > 0) html += `<span class="bc-sep">/</span>`;
+    html += `<span class="bc ${i===show.length-1?'last':''}" onclick="macNav('${path}')">${esc(p)}</span>`;
+  });
+  document.getElementById('macBC').innerHTML = html;
+}
+
+// ── Drag: Mac → Phone ──────────────────────────────────────────────────────
+function macDragStart(e, f) {
+  e.dataTransfer.setData('mac-path', f.path);
+  e.dataTransfer.effectAllowed = 'copy';
+}
+function phoneDragOver(e) {
+  e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+  document.getElementById('dropOverlay').classList.add('on');
+}
+function phoneDragLeave(e) {
+  if (!document.getElementById('phoneBody').contains(e.relatedTarget))
+    document.getElementById('dropOverlay').classList.remove('on');
+}
+async function phoneDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropOverlay').classList.remove('on');
+  if (e.dataTransfer.files.length) { await pushBrowserFiles(Array.from(e.dataTransfer.files)); }
+  else { const mp = e.dataTransfer.getData('mac-path'); if (mp) await pushLocalFile(mp); }
+}
+
+// ── Push ───────────────────────────────────────────────────────────────────
+async function pushBrowserFiles(files) {
+  for (const file of files) {
+    const tid = toast(`Pushing ${file.name}…`, 'prg', 0);
+    status(`Pushing ${file.name}…`);
+    const fd = new FormData();
+    fd.append('file', file); fd.append('dest', phonePath);
+    if (activeSerial) fd.append('serial', activeSerial);
+    const r = await fetch('/api/phone/push', {method:'POST', body:fd}).then(r=>r.json()).catch(()=>({ok:false}));
+    rmToast(tid);
+    r.ok ? toast(`Pushed ${file.name}`, 'ok') : toast(`Failed: ${file.name}`, 'err');
+    if (r.ok) refreshPhone();
+  }
+  status('Ready');
+}
+
+async function pushLocalFile(macSrc) {
+  const name = macSrc.split('/').pop();
+  const tid  = toast(`Pushing ${name}…`, 'prg', 0);
+  status(`Pushing ${name}…`);
+  const r = await fetch('/api/phone/push-local', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({mac_path: macSrc, phone_dest: phonePath, serial: activeSerial})
+  }).then(r=>r.json()).catch(()=>({ok:false}));
+  rmToast(tid);
+  r.ok ? toast(`Pushed ${name}`, 'ok') : toast(`Failed: ${r.msg||'error'}`, 'err');
+  if (r.ok) refreshPhone();
+  status('Ready');
+}
+
+// ── Pull ───────────────────────────────────────────────────────────────────
+function pullFile(f) {
+  if (!activeSerial) { toast('No device selected', 'err'); return; }
+  const tid = toast(`Pulling ${f.name}…`, 'prg', 0);
+  status(`Pulling ${f.name}…`);
+  const a = document.createElement('a');
+  a.href = `/api/phone/pull?path=${encodeURIComponent(f.path)}&serial=${encodeURIComponent(activeSerial)}`;
+  a.download = f.name; a.click();
+  setTimeout(() => { rmToast(tid); toast(`Downloaded ${f.name}`, 'ok'); status('Ready'); }, 1800);
+}
+
+// ── New folder ─────────────────────────────────────────────────────────────
+function openFolderModal() {
+  document.getElementById('folderModal').style.display = 'flex';
+  document.getElementById('folderInput').value = '';
+  setTimeout(() => document.getElementById('folderInput').focus(), 40);
+}
+function closeFolderModal() { document.getElementById('folderModal').style.display = 'none'; }
+async function doMkdir() {
+  const name = document.getElementById('folderInput').value.trim();
+  if (!name) return;
+  closeFolderModal();
+  const path = phonePath.replace(/\/$/, '') + '/' + name;
+  const r = await fetch('/api/phone/mkdir', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path, serial:activeSerial})}).then(r=>r.json());
+  r.ok ? (toast(`Created ${name}`, 'ok'), refreshPhone()) : toast('Failed to create folder', 'err');
+}
+
+// ── Delete ─────────────────────────────────────────────────────────────────
+function openDeleteModal(f) {
+  pendingDelete = f;
+  document.getElementById('deleteMsg').textContent = `"${f.name}" will be permanently deleted from the device.`;
+  document.getElementById('deleteModal').style.display = 'flex';
+}
+function closeDeleteModal() { document.getElementById('deleteModal').style.display = 'none'; pendingDelete = null; }
+async function doDelete() {
+  if (!pendingDelete) return;
+  const f = pendingDelete; closeDeleteModal();
+  const r = await fetch('/api/phone/delete', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({path:f.path, serial:activeSerial})}).then(r=>r.json());
+  r.ok ? (toast(`Deleted ${f.name}`, 'ok'), refreshPhone()) : toast('Delete failed', 'err');
+}
+
+// ── Rename ─────────────────────────────────────────────────────────────────
+function openRenameModal(f) {
+  pendingRename = f;
+  document.getElementById('renameModal').style.display = 'flex';
+  const inp = document.getElementById('renameInput');
+  inp.value = f.name;
+  setTimeout(() => { inp.focus(); inp.select(); }, 40);
+}
+function closeRenameModal() { document.getElementById('renameModal').style.display = 'none'; pendingRename = null; }
+async function doRename() {
+  if (!pendingRename) return;
+  const name = document.getElementById('renameInput').value.trim();
+  if (!name || name === pendingRename.name) { closeRenameModal(); return; }
+  const f = pendingRename; closeRenameModal();
+  const r = await fetch('/api/phone/rename', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({src:f.path, name, serial:activeSerial})}).then(r=>r.json());
+  r.ok ? (toast(`Renamed to ${name}`, 'ok'), refreshPhone()) : toast('Rename failed', 'err');
+}
+
+// ── Panel resize ───────────────────────────────────────────────────────────
+(function() {
+  const divider = document.querySelector('.divider');
+  const panels  = document.querySelector('.panels');
+  let dragging  = false;
+  let startX, startLeftPx, totalPx;
+
+  divider.addEventListener('mousedown', e => {
+    dragging   = true;
+    startX     = e.clientX;
+    const cols = getComputedStyle(panels).gridTemplateColumns.split(' ');
+    startLeftPx = parseFloat(cols[0]);
+    totalPx     = panels.offsetWidth - 5; // subtract divider width
+    divider.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const delta  = e.clientX - startX;
+    const leftPx = Math.max(180, Math.min(totalPx - 180, startLeftPx + delta));
+    const rightPx = totalPx - leftPx;
+    panels.style.gridTemplateColumns = `${leftPx}px 5px ${rightPx}px`;
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    divider.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+})();
+
+// ── Preview ────────────────────────────────────────────────────────────────
+const PREVIEW_TYPES = {
+  image: ['jpg','jpeg','png','gif','webp','bmp','svg'],
+  video: ['mp4','mov','m4v','webm'],
+  audio: ['mp3','m4a','aac','ogg','wav','flac'],
+  text:  ['txt','md','csv','log','json','xml','py','js','ts','html','css','sh','yaml','yml','ini','conf'],
+  pdf:   ['pdf'],
+};
+
+function isPreviewable(name) {
+  const e = name.split('.').pop().toLowerCase();
+  return Object.values(PREVIEW_TYPES).some(list => list.includes(e));
+}
+
+function previewType(name) {
+  const e = name.split('.').pop().toLowerCase();
+  for (const [type, list] of Object.entries(PREVIEW_TYPES)) {
+    if (list.includes(e)) return type;
+  }
+  return null;
+}
+
+let prevFile = null;
+
+async function openPreview(f) {
+  prevFile = f;
+  const drawer = document.getElementById('previewDrawer');
+  document.getElementById('prevName').textContent = f.name;
+  document.getElementById('prevMeta').innerHTML =
+    `<span>${fmt(f.size) || '—'}</span><span>${f.date || ''}</span><span>${f.path}</span>`;
+  document.getElementById('prevBody').innerHTML =
+    '';
+  drawer.classList.add('open');
+
+  const type = previewType(f.name);
+
+  if (!type) {
+    // No preview available — show file details card
+    const e = f.name.split('.').pop().toUpperCase();
+    document.getElementById('prevBody').innerHTML = `
+      <div class="prev-unsupported" style="padding:40px 32px;text-align:left;width:100%">
+        <div style="font-size:38px;font-weight:700;color:var(--text-ghost);font-family:var(--mono);margin-bottom:20px">.${e.toLowerCase()}</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:12px;align-items:baseline">
+            <span style="font-size:11px;color:var(--text-ghost);font-family:var(--mono);width:60px;flex-shrink:0">name</span>
+            <span style="font-size:13px;color:var(--text);word-break:break-all">${esc(f.name)}</span>
+          </div>
+          <div style="display:flex;gap:12px;align-items:baseline">
+            <span style="font-size:11px;color:var(--text-ghost);font-family:var(--mono);width:60px;flex-shrink:0">size</span>
+            <span style="font-size:13px;color:var(--text)">${fmt(f.size) || '—'}</span>
+          </div>
+          <div style="display:flex;gap:12px;align-items:baseline">
+            <span style="font-size:11px;color:var(--text-ghost);font-family:var(--mono);width:60px;flex-shrink:0">modified</span>
+            <span style="font-size:13px;color:var(--text)">${esc(f.date||'—')}</span>
+          </div>
+          <div style="display:flex;gap:12px;align-items:baseline">
+            <span style="font-size:11px;color:var(--text-ghost);font-family:var(--mono);width:60px;flex-shrink:0">path</span>
+            <span style="font-size:12px;color:var(--text-dim);font-family:var(--mono);word-break:break-all">${esc(f.path)}</span>
+          </div>
+        </div>
+        <div style="margin-top:28px;font-size:12px;color:var(--text-ghost);line-height:1.6">No preview available for .${e.toLowerCase()} files.<br>Use the button below to download.</div>
+      </div>`;
+    return;
+  }
+
+  document.getElementById('prevBody').innerHTML = `<div class="prev-loading"><div class="prev-spinner"></div>Loading…</div>`;
+  const url = `/api/phone/preview?path=${encodeURIComponent(f.path)}&serial=${encodeURIComponent(activeSerial||'')}`;
+
+  if (type === 'image') {
+    const img = new Image();
+    img.onload  = () => { document.getElementById('prevBody').innerHTML = ''; document.getElementById('prevBody').appendChild(img); };
+    img.onerror = () => { document.getElementById('prevBody').innerHTML = '<div class="prev-unsupported">Could not load image</div>'; };
+    img.src = url;
+  } else if (type === 'video') {
+    document.getElementById('prevBody').innerHTML =
+      `<video controls autoplay muted src="${url}" style="max-width:100%;max-height:100%"></video>`;
+  } else if (type === 'audio') {
+    document.getElementById('prevBody').innerHTML =
+      `<audio controls autoplay src="${url}"></audio>`;
+  } else if (type === 'pdf') {
+    document.getElementById('prevBody').innerHTML =
+      `<embed src="${url}" type="application/pdf" width="100%" height="100%">`;
+  } else if (type === 'text') {
+    try {
+      const text = await fetch(url).then(r => r.text());
+      const pre  = document.createElement('pre');
+      pre.textContent = text;
+      document.getElementById('prevBody').innerHTML = '';
+      document.getElementById('prevBody').appendChild(pre);
+    } catch {
+      document.getElementById('prevBody').innerHTML = '<div class="prev-unsupported">Could not load file</div>';
+    }
+  }
+}
+
+function closePreview() {
+  document.getElementById('previewDrawer').classList.remove('open');
+  // Stop any playing media
+  document.querySelectorAll('#prevBody video, #prevBody audio').forEach(el => { el.pause(); el.src = ''; });
+  prevFile = null;
+}
+
+function prevPull() {
+  if (prevFile) pullFile(prevFile);
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+async function init() {
+  // Mac browser
+  const r = await fetch('/api/mac/ls').then(r=>r.json()).catch(()=>({items:[],path:''}));
+  macPath = macHome = r.path || '/';
+  renderMacBC();
+  renderMacList(r.items || []);
+
+  // Device + phone
+  await loadDevices();
+  phoneNav('/sdcard');
+
+  // Poll devices every 10s
+  setInterval(loadDevices, 10000);
+}
+
+init();
+</script>
+</body>
+</html>

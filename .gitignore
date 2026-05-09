@@ -1,0 +1,5 @@
+.venv/
+bridge.log
+__pycache__/
+*.pyc
+.claude/
